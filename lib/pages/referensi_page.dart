@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import '../api.dart';
 import '../config.dart';
 import '../klasifikasi.dart';
 import '../services.dart';
@@ -21,7 +21,7 @@ class _ReferensiPageState extends State<ReferensiPage> {
   final _pegKey = GlobalKey<PegawaiPanelState>();
   int _jumlahPeg = 0;
   bool _loading = true;
-  bool _klasSiap = true; // false bila tabel klasifikasi belum dibuat/diisi di Supabase
+  bool _klasSiap = true; // false bila tabel klasifikasi belum dibuat/diisi di MySQL
   String? _error;
 
   /// Daftar klasifikasi panjang (ribuan baris), jadi ditampilkan bertahap.
@@ -77,7 +77,7 @@ class _ReferensiPageState extends State<ReferensiPage> {
       _error = 'Gagal memuat data: $e';
     }
     try {
-      _jumlahPeg = (await db.from('pegawai').select('id') as List).length;
+      _jumlahPeg = ((await api.get('/pegawai/jumlah') as Map)['jumlah'] as num).toInt();
     } catch (_) {
       // jumlah pegawai hanya hiasan di label tab
     }
@@ -132,8 +132,8 @@ class _ReferensiPageState extends State<ReferensiPage> {
       }
       _pesan('Data dihapus');
       await _muat();
-    } on PostgrestException catch (e) {
-      _pesan(e.code == '23503'
+    } on ApiException catch (e) {
+      _pesan(e.code == 'FOREIGN_KEY'
           ? 'Tidak bisa dihapus karena masih dipakai oleh surat.'
           : 'Gagal menghapus: ${e.message}');
     } catch (e) {
@@ -322,7 +322,7 @@ class _ReferensiPageState extends State<ReferensiPage> {
             ? 'Gagal membaca tabel klasifikasi dari database:\n${KlasifikasiData.galat}\n\n'
                 'Sementara itu form surat memakai daftar bawaan.'
             : 'Tabel kode klasifikasi belum ada atau masih kosong di database. Jalankan '
-                'supabase/tambah_klasifikasi.sql lalu klasifikasi_seed.sql di Supabase SQL Editor. '
+                'server/schema.sql lalu isi data klasifikasi di database MySQL. '
                 'Sementara itu form surat memakai daftar bawaan.',
         aksi: OutlinedButton(onPressed: _muat, child: const Text('Muat ulang')),
       );
@@ -510,11 +510,11 @@ class _FormRefDialogState extends State<_FormRefDialog> {
         await RefService.tambah(widget.tabel, nilai);
       }
       if (mounted) Navigator.pop(context, true);
-    } on PostgrestException catch (e) {
+    } on ApiException catch (e) {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = e.code == '23505' ? 'Data ini sudah ada.' : 'Gagal menyimpan: ${e.message}';
+          _error = e.code == 'DUPLICATE' ? 'Data ini sudah ada.' : 'Gagal menyimpan: ${e.message}';
         });
       }
     } catch (e) {
@@ -634,11 +634,11 @@ class _FormKlasDialogState extends State<_FormKlasDialog> {
         await KlasifikasiData.tambah(_kode.text, _nama.text);
       }
       if (mounted) Navigator.pop(context, true);
-    } on PostgrestException catch (e) {
+    } on ApiException catch (e) {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = e.code == '23505' ? 'Kode ini sudah ada.' : 'Gagal menyimpan: ${e.message}';
+          _error = e.code == 'DUPLICATE' ? 'Kode ini sudah ada.' : 'Gagal menyimpan: ${e.message}';
         });
       }
     } catch (e) {

@@ -1,0 +1,74 @@
+CREATE TABLE IF NOT EXISTS admin_accounts (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  email VARCHAR(254) NOT NULL UNIQUE,
+  nama VARCHAR(150) NOT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS sifat_naskah (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  kode VARCHAR(30) NOT NULL UNIQUE,
+  nama VARCHAR(150) NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS pengelola (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  nama VARCHAR(150) NOT NULL UNIQUE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS klasifikasi (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  kode VARCHAR(80) NOT NULL UNIQUE,
+  nama VARCHAR(500) NOT NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS pegawai (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  jenis ENUM('ASN', 'NonASN') NOT NULL,
+  nip CHAR(18) NULL UNIQUE,
+  nama VARCHAR(200) NOT NULL,
+  jabatan VARCHAR(200) NULL,
+  aktif BOOLEAN NOT NULL DEFAULT TRUE,
+  CONSTRAINT chk_pegawai_nip CHECK (
+    (jenis = 'ASN' AND nip IS NOT NULL AND nip REGEXP '^[0-9]{18}$')
+    OR (jenis = 'NonASN' AND nip IS NULL)
+  )
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS penomoran_golongan (
+  tahun SMALLINT UNSIGNED NOT NULL,
+  golongan VARCHAR(20) NOT NULL,
+  nomor_terakhir INT UNSIGNED NOT NULL DEFAULT 0,
+  PRIMARY KEY (tahun, golongan)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS surat_keluar (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  tahun SMALLINT UNSIGNED NOT NULL,
+  nomor_urut INT UNSIGNED NOT NULL,
+  sub_nomor INT UNSIGNED NOT NULL DEFAULT 0,
+  sifat_id INT UNSIGNED NOT NULL,
+  kode_klasifikasi VARCHAR(80) NOT NULL,
+  golongan VARCHAR(20) GENERATED ALWAYS AS (
+    SUBSTRING_INDEX(TRIM(kode_klasifikasi), '.', 1)
+  ) STORED,
+  tanggal_surat DATE NOT NULL,
+  perihal TEXT NOT NULL,
+  ditujukan VARCHAR(500) NOT NULL,
+  pengelola_id INT UNSIGNED NOT NULL,
+  tanggal_diteruskan DATE NULL,
+  pengisi_id INT UNSIGNED NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT uq_surat_golongan_nomor UNIQUE (tahun, golongan, nomor_urut, sub_nomor),
+  CONSTRAINT fk_surat_sifat FOREIGN KEY (sifat_id) REFERENCES sifat_naskah(id),
+  CONSTRAINT fk_surat_pengelola FOREIGN KEY (pengelola_id) REFERENCES pengelola(id),
+  CONSTRAINT fk_surat_pengisi FOREIGN KEY (pengisi_id) REFERENCES pegawai(id) ON DELETE SET NULL,
+  INDEX idx_surat_tahun_tanggal (tahun, tanggal_surat),
+  INDEX idx_surat_tahun_golongan (tahun, golongan),
+  INDEX idx_surat_created_at (created_at)
+) ENGINE=InnoDB;
+
+INSERT IGNORE INTO sifat_naskah (kode) VALUES ('B');
+INSERT IGNORE INTO pengelola (nama) VALUES ('PCARE');

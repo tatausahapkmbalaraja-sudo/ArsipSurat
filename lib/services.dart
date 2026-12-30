@@ -1,12 +1,11 @@
 import 'dart:typed_data';
 import 'package:excel/excel.dart';
 import 'package:file_saver/file_saver.dart';
+import 'api.dart';
 import 'config.dart';
 import 'models/surat.dart';
 
 class SuratService {
-  static const _sel = '*, sifat_naskah(kode), pengelola(nama)';
-
   /// Surat dengan tanggal surat antara [dari] dan [sampai] (inklusif).
   static Future<List<Surat>> daftar({
     required DateTime dari,
@@ -14,28 +13,20 @@ class SuratService {
     String cari = '',
     int? pengelolaId,
   }) async {
-    var q = db
-        .from('surat_keluar')
-        .select(_sel)
-        .gte('tanggal_surat', isoTanggal(dari))
-        .lte('tanggal_surat', isoTanggal(sampai));
-    if (pengelolaId != null) q = q.eq('pengelola_id', pengelolaId);
-    final c = cari.replaceAll(RegExp(r'[,()%]'), ' ').trim();
-    if (c.isNotEmpty) {
-      q = q.or('perihal.ilike.%$c%,ditujukan.ilike.%$c%,kode_klasifikasi.ilike.%$c%');
-    }
-    final rows = await q
-        .order('tanggal_surat', ascending: false)
-        .order('created_at', ascending: false)
-        .limit(1000);
-    return rows.map(Surat.fromMap).toList();
+    final rows = await api.get('/surat', query: {
+      'dari': isoTanggal(dari),
+      'sampai': isoTanggal(sampai),
+      'cari': cari.trim(),
+      'pengelola_id': pengelolaId?.toString(),
+    }) as List;
+    return _surat(rows);
   }
 
-  /// Surat yang terakhir diinput, untuk beranda tanpa login (lewat fungsi database, maksimal 30).
+  /// Surat yang terakhir diinput, untuk beranda tanpa login (maksimal 30).
   static Future<List<Surat>> terakhir([int jumlah = 15]) async =>
-      _dariRpc(await db.rpc('surat_terakhir', params: {'p_limit': jumlah}) as List);
+      _surat(await api.get('/surat/terakhir', query: {'jumlah': '$jumlah'}) as List);
 
-  /// Pencarian untuk beranda tanpa login (lewat fungsi database surat_cari; maksimal 500 surat,
+  /// Pencarian untuk beranda tanpa login (maksimal 500 surat,
   /// terbaru dulu). Semua penyaring boleh kosong.
   static Future<List<Surat>> cariPublik({
     DateTime? dari,
@@ -43,110 +34,83 @@ class SuratService {
     String cari = '',
     int? pengelolaId,
   }) async =>
-      _dariRpc(await db.rpc('surat_cari', params: {
-        'p_dari': dari == null ? null : isoTanggal(dari),
-        'p_sampai': sampai == null ? null : isoTanggal(sampai),
-        'p_cari': cari.trim().isEmpty ? null : cari.trim(),
-        'p_pengelola': pengelolaId,
+      _surat(await api.get('/surat/cari-publik', query: {
+        'dari': dari == null ? null : isoTanggal(dari),
+        'sampai': sampai == null ? null : isoTanggal(sampai),
+        'cari': cari.trim().isEmpty ? null : cari.trim(),
+        'pengelola_id': pengelolaId?.toString(),
       }) as List);
 
-  static List<Surat> _dariRpc(List rows) => [
-        for (final r in rows)
+  static List<Surat> _surat(List rows) => [
+        for (final row in rows)
           () {
-            final m = Map<String, dynamic>.from(r as Map);
+            final m = Map<String, dynamic>.from(row as Map);
             m['sifat_naskah'] = {'kode': m['sifat_kode']};
             m['pengelola'] = {'nama': m['pengelola_nama']};
             return Surat.fromMap(m);
           }(),
       ];
 
-  /// Semua surat dalam satu tahun, diambil bertahap (batas server 1000 baris/permintaan).
+  /// Semua surat dalam satu tahun.
   static Future<List<Surat>> semuaTahun(int tahun) async {
-    final hasil = <Surat>[];
-    var dari = 0;
-    while (true) {
-      final rows = await db
-          .from('surat_keluar')
-          .select(_sel)
-          .eq('tahun', tahun)
-          .order('tanggal_surat', ascending: true)
-          .order('created_at', ascending: true)
-          .order('id', ascending: true)
-          .range(dari, dari + 999);
-      hasil.addAll(rows.map(Surat.fromMap));
-      if (rows.length < 1000) break;
-      dari += 1000;
-    }
-    return hasil;
+    return _surat(await api.get('/surat/tahun/$tahun') as List);
   }
 
   static Future<void> simpan(Map<String, dynamic> data, {int? id}) async {
     if (id == null) {
-      await db.from('surat_keluar').insert(data);
+      await api.post('/surat', data);
     } else {
-      final r = await db.from('surat_keluar').update(data).eq('id', id).select('id');
-      if (r.isEmpty) throw Exception('Perubahan tidak tersimpan (surat tidak ditemukan atau tidak ada izin)');
+      await api.patch('/surat/$id', data);
     }
   }
 
   static Future<void> hapus(int id) async {
-    final r = await db.from('surat_keluar').delete().eq('id', id).select('id');
-    if (r.isEmpty) throw Exception('Surat tidak terhapus (tidak ditemukan atau tidak ada izin)');
+    await api.delete('/surat/$id');
   }
 
   /// Nomor yang akan didapat surat berkode [kode] pada [tanggal], misalnya "4".
   /// Nomor dihitung per kode klasifikasi persis (800 dan 800.1 punya urutan sendiri-sendiri)
   /// per tahun (tahun dari [tanggal]).
   static Future<String> nomorBerikutnya(DateTime tanggal, String kode) async {
-    final r = await db.rpc('nomor_berikutnya', params: {
-      'p_tanggal': isoTanggal(tanggal),
-      'p_kode': kode.trim(),
-    });
-    return r.toString();
+    final r = await api.get('/surat/nomor-berikutnya', query: {
+      'tanggal': isoTanggal(tanggal),
+      'kode': kode.trim(),
+    }) as Map;
+    return r['nomor'].toString();
   }
 
   /// Surat yang paling terakhir diinput (berdasarkan waktu input), atau null bila belum ada.
-  static Future<Map<String, dynamic>?> terakhirDiinput() async {
-    final rows = await db
-        .from('surat_keluar')
-        .select('nomor_urut, sub_nomor, kode_klasifikasi, tanggal_surat, perihal, created_at')
-        .order('created_at', ascending: false)
-        .limit(1);
-    return rows.isEmpty ? null : rows.first;
-  }
+  static Future<Map<String, dynamic>?> terakhirDiinput() async =>
+      await api.get('/surat/terakhir-diinput') as Map<String, dynamic>?;
 
   /// Nomor surat terbesar pada [tahun] untuk kode klasifikasi yang sama dengan [kode]
   /// (mis. kode 400.7.1 -> semua surat berawalan 400), atau "-" bila belum ada surat.
   static Future<String> nomorTerakhir(int tahun, String kode) async {
-    final rows = await db
-        .from('surat_keluar')
-        .select('nomor_urut, sub_nomor')
-        .eq('tahun', tahun)
-        .eq('kode_klasifikasi', kode.trim())
-        .order('nomor_urut', ascending: false)
-        .order('sub_nomor', ascending: false)
-        .limit(1);
-    if (rows.isEmpty) return '-';
-    final sub = (rows.first['sub_nomor'] ?? 0) as int;
-    return sub == 0 ? '${rows.first['nomor_urut']}' : '${rows.first['nomor_urut']}.$sub';
+    final r = await api.get('/surat/nomor-terakhir', query: {
+      'tahun': '$tahun',
+      'kode': kode.trim(),
+    }) as Map;
+    return r['nomor'].toString();
   }
 }
 
 class RefService {
   static Future<List<Map<String, dynamic>>> list(String table) async =>
-      await db.from(table).select().order('id', ascending: true);
+      [
+        for (final row in await api.get('/referensi/$table') as List)
+          Map<String, dynamic>.from(row as Map),
+      ];
 
-  static Future<void> tambah(String table, Map<String, dynamic> data) async =>
-      await db.from(table).insert(data);
+  static Future<void> tambah(String table, Map<String, dynamic> data) async {
+    await api.post('/referensi/$table', data);
+  }
 
   static Future<void> ubah(String table, int id, Map<String, dynamic> data) async {
-    final r = await db.from(table).update(data).eq('id', id).select('id');
-    if (r.isEmpty) throw Exception('Data tidak berubah (tidak ditemukan atau tidak ada izin)');
+    await api.patch('/referensi/$table/$id', data);
   }
 
   static Future<void> hapus(String table, int id) async {
-    final r = await db.from(table).delete().eq('id', id).select('id');
-    if (r.isEmpty) throw Exception('Data tidak terhapus (tidak ditemukan atau tidak ada izin)');
+    await api.delete('/referensi/$table/$id');
   }
 
   /// Cari id berdasarkan teks yang diketik; kalau belum ada, tambahkan ke daftar.
@@ -163,7 +127,7 @@ class RefService {
         return (m['id'] as int, false);
       }
     }
-    final baru = await db.from(table).insert({kolom: t}).select('id').single();
+    final baru = await api.post('/referensi/$table', {kolom: t}) as Map;
     return (baru['id'] as int, true);
   }
 

@@ -1,4 +1,4 @@
-import 'config.dart';
+import 'api.dart';
 
 /// Pegawai yang sedang menginput surat (dipilih di halaman Identitas).
 class Pengisi {
@@ -27,16 +27,16 @@ class PegawaiService {
   static Future<Pengisi?> cekNip(String nip) async {
     final digit = nip.replaceAll(RegExp(r'\D'), '');
     if (digit.length != 18) return null;
-    final rows = await db.rpc('cek_nip', params: {'p_nip': digit}) as List;
-    if (rows.isEmpty) return null;
-    return Pengisi.dariMap(Map<String, dynamic>.from(rows.first as Map), asn: true);
+    final row = await api.get('/pegawai/cek-nip', query: {'nip': digit});
+    if (row == null) return null;
+    return Pengisi.dariMap(Map<String, dynamic>.from(row as Map), asn: true);
   }
 
   /// Saran nama pegawai non-ASN dari beberapa huruf yang diketik (minimal 2 huruf).
   static Future<List<Pengisi>> cariNonAsn(String q) async {
     final t = q.trim();
     if (t.length < 2) return [];
-    final rows = await db.rpc('cari_nonasn', params: {'p_q': t}) as List;
+    final rows = await api.get('/pegawai/cari-nonasn', query: {'q': t}) as List;
     return [
       for (final r in rows) Pengisi.dariMap(Map<String, dynamic>.from(r as Map), asn: false),
     ];

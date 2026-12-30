@@ -1,16 +1,12 @@
 import 'package:intl/intl.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 class AppConfig {
-  // Isi dari Supabase > Project Settings > API
-  static const supabaseUrl = 'https://utwzakqtmvjewxgtohoy.supabase.co';
-  static const supabaseAnonKey = 'sb_publishable_L8-UWy8XD4DnVeSRGyrW2A_9hpEOyLx';
-  // Isi domain email puskesmas tanpa @, contoh: 'puskesmasbalaraja.go.id'. Kosong = semua email boleh daftar.
-  static const domainEmail = '';
+  static const apiBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://localhost:3000/api',
+  );
   static const namaPuskesmas = '[PUSKESMAS BALARAJA]';
 }
-
-SupabaseClient get db => Supabase.instance.client;
 
 const namaBulan = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',

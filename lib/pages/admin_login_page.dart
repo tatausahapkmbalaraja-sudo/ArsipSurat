@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import '../config.dart';
+import '../api.dart';
 import '../ui.dart';
 
-/// Masuk khusus admin (satu akun yang dibuat manual di Supabase). Tidak ada pendaftaran.
+/// Masuk khusus admin (akun dibuat dari server). Tidak ada pendaftaran.
 class AdminLoginPage extends StatefulWidget {
   const AdminLoginPage({super.key});
   @override
@@ -31,9 +30,7 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
       _error = null;
     });
     try {
-      await db.auth.signInWithPassword(email: _email.text.trim(), password: _sandi.text);
-    } on AuthException catch (e) {
-      if (mounted) setState(() => _error = 'Gagal masuk: ${e.message}');
+      await api.signInWithPassword(email: _email.text.trim(), password: _sandi.text);
     } catch (e) {
       if (mounted) setState(() => _error = 'Gagal masuk: $e');
     } finally {

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config.dart';
 import '../klasifikasi.dart';
 import '../models/surat.dart';
@@ -158,8 +157,6 @@ class _FormSuratDialogState extends State<FormSuratDialog> {
         if (!_edit && widget.pengisi != null) 'pengisi_id': widget.pengisi!.id,
       }, id: widget.surat?.id);
       if (mounted) Navigator.pop(context, <String>[]);
-    } on PostgrestException catch (e) {
-      if (mounted) setState(() => _error = 'Gagal menyimpan: ${e.message}');
     } catch (e) {
       if (mounted) setState(() => _error = 'Gagal menyimpan: $e');
     } finally {

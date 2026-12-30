@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../api.dart';
 import '../config.dart';
 import '../ui.dart';
 import 'home_page.dart';
@@ -122,9 +123,9 @@ class _Sidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final user = db.auth.currentUser;
-    final email = user?.email ?? '';
-    final nama = (user?.userMetadata?['nama'] ?? email).toString();
+    final user = api.currentUser;
+    final email = user?['email']?.toString() ?? '';
+    final nama = (user?['nama'] ?? email).toString();
     final inisial = nama.isEmpty ? '?' : nama.substring(0, 1).toUpperCase();
     return Container(
       width: 256,
@@ -187,7 +188,7 @@ class _Sidebar extends StatelessWidget {
                 TextButton.icon(
                   onPressed: () async {
                     final nav = Navigator.of(context);
-                    await db.auth.signOut();
+                    api.signOut();
                     nav.popUntil((r) => r.isFirst); // kembali ke beranda
                   },
                   icon: const Icon(Icons.logout, size: 15),

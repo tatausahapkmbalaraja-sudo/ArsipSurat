@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import '../api.dart';
 import '../config.dart';
 import '../ui.dart';
 
@@ -43,11 +43,7 @@ class PegawaiPanelState extends State<PegawaiPanel> {
       _error = null;
     });
     try {
-      final rows = await db
-          .from('pegawai')
-          .select('id, jenis, nip, nama, jabatan, aktif')
-          .order('nama', ascending: true)
-          .range(0, 999);
+      final rows = await api.get('/pegawai') as List;
       _data = [for (final r in rows) Map<String, dynamic>.from(r)];
       if (mounted) widget.onJumlah(_data.length);
     } catch (e) {
@@ -89,8 +85,7 @@ class PegawaiPanelState extends State<PegawaiPanel> {
   Future<void> _ubahStatus(Map<String, dynamic> m) async {
     final baru = m['aktif'] != true;
     try {
-      final r = await db.from('pegawai').update({'aktif': baru}).eq('id', m['id']).select('id');
-      if (r.isEmpty) throw Exception('perubahan tidak tersimpan');
+      await api.patch('/pegawai/${m['id']}', {'aktif': baru});
       _pesan(baru ? 'Pegawai diaktifkan' : 'Pegawai dinonaktifkan');
       await _muat();
     } catch (e) {
@@ -120,8 +115,7 @@ class PegawaiPanelState extends State<PegawaiPanel> {
     );
     if (ya != true) return;
     try {
-      final r = await db.from('pegawai').delete().eq('id', m['id']).select('id');
-      if (r.isEmpty) throw Exception('data tidak terhapus');
+      await api.delete('/pegawai/${m['id']}');
       _pesan('Pegawai dihapus');
       await _muat();
     } catch (e) {
@@ -408,21 +402,16 @@ class _FormPegawaiDialogState extends State<_FormPegawaiDialog> {
     };
     try {
       if (_edit) {
-        final r = await db
-            .from('pegawai')
-            .update(payload)
-            .eq('id', widget.data!['id'])
-            .select('id');
-        if (r.isEmpty) throw Exception('perubahan tidak tersimpan');
+        await api.patch('/pegawai/${widget.data!['id']}', payload);
       } else {
-        await db.from('pegawai').insert(payload);
+        await api.post('/pegawai', payload);
       }
       if (mounted) Navigator.pop(context, true);
-    } on PostgrestException catch (e) {
+    } on ApiException catch (e) {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = e.code == '23505'
+          _error = e.code == 'DUPLICATE'
               ? 'NIP ini sudah terdaftar pada pegawai lain.'
               : 'Gagal menyimpan: ${e.message}';
         });

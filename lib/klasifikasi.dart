@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/services.dart' show rootBundle;
-import 'config.dart';
+import 'api.dart';
 
 /// Satu baris kode klasifikasi arsip, misalnya "400.7.1" - "Pelayanan Kesehatan ...".
 class Klasifikasi {
@@ -17,7 +17,7 @@ class Klasifikasi {
 }
 
 /// Daftar kode klasifikasi (000 sampai 900.1.15.4).
-/// Sumber utama: tabel `klasifikasi` di Supabase (bisa ditambah dari halaman Data Referensi).
+/// Sumber utama: tabel `klasifikasi` di MySQL (bisa ditambah dari halaman Data Referensi).
 /// Bila tabel belum dibuat atau masih kosong, dipakai berkas cadangan assets/klasifikasi.json.
 class KlasifikasiData {
   static List<Klasifikasi> _semua = const [];
@@ -60,25 +60,16 @@ class KlasifikasiData {
     var dbAda = false;
     _galat = null;
     try {
-      // server membatasi 1000 baris per permintaan, jadi diambil bertahap
-      var dari = 0;
-      while (true) {
-        final rows = await db
-            .from('klasifikasi')
-            .select('id, kode, nama')
-            .order('id', ascending: true)
-            .range(dari, dari + 999);
-        for (final r in rows) {
-          final kode = ((r['kode'] ?? '') as String).trim();
-          if (kode.isEmpty) continue; // baris tanpa kode tidak berguna
-          mentah.add((
-            id: r['id'] as int,
-            kode: kode,
-            nama: ((r['nama'] ?? '') as String).trim(),
-          ));
-        }
-        if (rows.length < 1000) break;
-        dari += 1000;
+      final rows = await api.get('/referensi/klasifikasi') as List;
+      for (final row in rows) {
+        final r = Map<String, dynamic>.from(row as Map);
+        final kode = ((r['kode'] ?? '') as String).trim();
+        if (kode.isEmpty) continue;
+        mentah.add((
+          id: r['id'] as int,
+          kode: kode,
+          nama: ((r['nama'] ?? '') as String).trim(),
+        ));
       }
       dbAda = mentah.isNotEmpty;
     } catch (e) {
@@ -113,20 +104,18 @@ class KlasifikasiData {
   static bool formatKodeBenar(String kode) => _format.hasMatch(kode.trim());
 
   static Future<void> tambah(String kode, String nama) async {
-    await db.from('klasifikasi').insert({'kode': kode.trim(), 'nama': nama.trim()});
+    await api.post('/referensi/klasifikasi', {'kode': kode.trim(), 'nama': nama.trim()});
     await muatUlang();
   }
 
   /// Hanya nama yang bisa diubah; kode dikunci supaya surat lama tidak tertinggal.
   static Future<void> ubahNama(int id, String nama) async {
-    final r = await db.from('klasifikasi').update({'nama': nama.trim()}).eq('id', id).select('id');
-    if (r.isEmpty) throw Exception('Data tidak berubah (tidak ditemukan atau tidak ada izin)');
+    await api.patch('/referensi/klasifikasi/$id', {'nama': nama.trim()});
     await muatUlang();
   }
 
   static Future<void> hapus(int id) async {
-    final r = await db.from('klasifikasi').delete().eq('id', id).select('id');
-    if (r.isEmpty) throw Exception('Data tidak terhapus (tidak ditemukan atau tidak ada izin)');
+    await api.delete('/referensi/klasifikasi/$id');
     await muatUlang();
   }
 
